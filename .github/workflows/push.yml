@@ -16,12 +16,15 @@ jobs:
 
     permissions:
       contents: write
+      # RubyGems trusted publishing (OIDC) for gem push
       id-token: write
 
     steps:
       - uses: actions/checkout@900f2210b1d28bbbd0bd22d17926b9e224e8f231
         with:
           fetch-depth: 0
+          # release-gem authenticates git with its own token input
+          persist-credentials: false
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@f02c009132dc7b50a5e286d2ec2394ab5d78172a
@@ -35,4 +38,4 @@ jobs:
       - name: Compile C extension
         run: bundle exec rake compile
 
-      - uses: rubygems/release-gem@6317d8d1f7e28c24d28f6eff169ea854948bd9f7
+      - uses: rubygems/release-gem@6317d8d1f7e28c24d28f6eff169ea854948bd9f7 # v1.2.0

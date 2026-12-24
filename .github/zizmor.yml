@@ -1,0 +1,7 @@
+# zizmor configuration (https://docs.zizmor.sh/configuration/).
+rules:
+  # The self-repository audit wants `uses: $/.github/actions/x`, but the
+  # Verify Action Pins workflow requires a 40-character SHA pin on every
+  # `uses:` and flags that form as unpinned. Local actions keep the `./` form.
+  self-repository:
+    disable: true
