@@ -1007,8 +1007,8 @@ parse_decimal(const char *p, uint64_t *mantissa, int64_t *exp10,
 }
 
 /*
- * Call glibc strtod. It stops at any underscore: call it again then, on a copy
- * of the number without the underscores that Ruby allows.
+ * Call glibc strtod. It stops at any underscore: if Ruby allows that one, call
+ * it again on a copy of the number without such underscores.
  */
 static double
 strtod_with_underscores(const char *p, bool hex)
@@ -1016,7 +1016,7 @@ strtod_with_underscores(const char *p, bool hex)
     /* Text after the number can be long, so do not search it for underscores */
     char *stop;
     double value = strtod(p, &stop);
-    if (*stop != '_') {
+    if (!is_digit_in_base(stop[-1], hex) || skip_digit_separator(stop, hex) == stop) {
         return value;
     }
 

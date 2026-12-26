@@ -200,7 +200,8 @@ class TestFastFloatLemire < Minitest::Test
     %w[
       1__000 1_.5 1._5 1_e5 1e_5 1e+_5 1e1__0 1.5__0 1_000__0.5 1_ 1_000_ 1_000_x 0_x10
       _1 -_1 ._5 1_000._5 1_000_.5
-      12345678901234567890__5 12345678901234567890_.5 12345678901234567890._5
+      12345678901234567890_ 12345678901234567890_x 12345678901234567890__5
+      12345678901234567890_.5 12345678901234567890._5
       12345678901234567890_e5 12345678901234567890e_5 12345678901234567890e1__0
       1_2345678901234567890__5
     ].each do |string|
@@ -219,7 +220,8 @@ class TestFastFloatLemire < Minitest::Test
   end
 
   def test_parse_hexadecimal_stops_at_invalid_underscore
-    ['0x1__0', '0x1_', '0x1_.8', '0x1._8', '0x1_p1', '0x1p_1', '0x1_g', '0x1 0_1'].each do |string|
+    ['0x1__0', '0x1_', '0x1_.8', '0x1._8', '0x1_p1', '0x1p_1', '0x1_g', '0x1_x',
+     '0x1 0_1'].each do |string|
       assert_equal 1.0, FastFloatLemire.parse(string), string
     end
     assert_equal 0.0, FastFloatLemire.parse('0x_10')
