@@ -3,6 +3,8 @@
 ## 0.2.1 (Unreleased)
 - [Bugfix] Fix 1 ulp parsing errors for some numbers with decimal exponent -107 (e.g. 7.57E-105).
 - [Bugfix] Fix 1 ulp parsing errors for some decimals with up to 3 integer and 3 fractional digits (e.g. `7.56` returned `7.5600000000000005`).
+- [Bugfix] Fix 1 ulp parsing errors for numbers below or just under the smallest normal float (e.g. `3e-324` returned `0.0`).
+- [Bugfix] Round numbers exactly halfway between two floats to the even one when they have a fractional part or a negative exponent (e.g. `6619989268846607.5` returned `6619989268846607.0`).
 
 ## 0.2.0 (2025-12-19)
 - **[Feature]** Add ultra-fast path for small integers (0-999).

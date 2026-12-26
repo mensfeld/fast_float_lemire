@@ -126,6 +126,8 @@ clz64(uint64_t x)
 /*
  * Table of 5^q for q in [-342, 308], stored as 128-bit values.
  * Each entry is the 128 most significant bits of 5^q * 2^k for appropriate k.
+ * As in fast_float, the entries for q in [-27, -1] are rounded up: the product
+ * for an exact tie then never lands just below the tie.
  */
 static const uint64_t POWERS_OF_FIVE_128[][2] = {
     /* 5^-342 */ {0xeef453d6923bd65aULL, 0x113faa2906a13b3fULL},
@@ -443,33 +445,33 @@ static const uint64_t POWERS_OF_FIVE_128[][2] = {
     /* 5^-30 */  {0xa2425ff75e14fc31ULL, 0xa1258379a94d028dULL},
     /* 5^-29 */  {0xcad2f7f5359a3b3eULL, 0x096ee45813a04330ULL},
     /* 5^-28 */  {0xfd87b5f28300ca0dULL, 0x8bca9d6e188853fcULL},
-    /* 5^-27 */  {0x9e74d1b791e07e48ULL, 0x775ea264cf55347dULL},
-    /* 5^-26 */  {0xc612062576589ddaULL, 0x95364afe032a819dULL},
-    /* 5^-25 */  {0xf79687aed3eec551ULL, 0x3a83ddbd83f52204ULL},
-    /* 5^-24 */  {0x9abe14cd44753b52ULL, 0xc4926a9672793542ULL},
-    /* 5^-23 */  {0xc16d9a0095928a27ULL, 0x75b7053c0f178293ULL},
-    /* 5^-22 */  {0xf1c90080baf72cb1ULL, 0x5324c68b12dd6338ULL},
-    /* 5^-21 */  {0x971da05074da7beeULL, 0xd3f6fc16ebca5e03ULL},
-    /* 5^-20 */  {0xbce5086492111aeaULL, 0x88f4bb1ca6bcf584ULL},
-    /* 5^-19 */  {0xec1e4a7db69561a5ULL, 0x2b31e9e3d06c32e5ULL},
-    /* 5^-18 */  {0x9392ee8e921d5d07ULL, 0x3aff322e62439fcfULL},
-    /* 5^-17 */  {0xb877aa3236a4b449ULL, 0x09befeb9fad487c2ULL},
-    /* 5^-16 */  {0xe69594bec44de15bULL, 0x4c2ebe687989a9b3ULL},
-    /* 5^-15 */  {0x901d7cf73ab0acd9ULL, 0x0f9d37014bf60a10ULL},
-    /* 5^-14 */  {0xb424dc35095cd80fULL, 0x538484c19ef38c94ULL},
-    /* 5^-13 */  {0xe12e13424bb40e13ULL, 0x2865a5f206b06fb9ULL},
-    /* 5^-12 */  {0x8cbccc096f5088cbULL, 0xf93f87b7442e45d3ULL},
-    /* 5^-11 */  {0xafebff0bcb24aafeULL, 0xf78f69a51539d748ULL},
-    /* 5^-10 */  {0xdbe6fecebdedd5beULL, 0xb573440e5a884d1bULL},
-    /* 5^-9 */   {0x89705f4136b4a597ULL, 0x31680a88f8953030ULL},
-    /* 5^-8 */   {0xabcc77118461cefcULL, 0xfdc20d2b36ba7c3dULL},
-    /* 5^-7 */   {0xd6bf94d5e57a42bcULL, 0x3d32907604691b4cULL},
-    /* 5^-6 */   {0x8637bd05af6c69b5ULL, 0xa63f9a49c2c1b10fULL},
-    /* 5^-5 */   {0xa7c5ac471b478423ULL, 0x0fcf80dc33721d53ULL},
-    /* 5^-4 */   {0xd1b71758e219652bULL, 0xd3c36113404ea4a8ULL},
-    /* 5^-3 */   {0x83126e978d4fdf3bULL, 0x645a1cac083126e9ULL},
-    /* 5^-2 */   {0xa3d70a3d70a3d70aULL, 0x3d70a3d70a3d70a3ULL},
-    /* 5^-1 */   {0xccccccccccccccccULL, 0xccccccccccccccccULL},
+    /* 5^-27 */  {0x9e74d1b791e07e48ULL, 0x775ea264cf55347eULL},
+    /* 5^-26 */  {0xc612062576589ddaULL, 0x95364afe032a819eULL},
+    /* 5^-25 */  {0xf79687aed3eec551ULL, 0x3a83ddbd83f52205ULL},
+    /* 5^-24 */  {0x9abe14cd44753b52ULL, 0xc4926a9672793543ULL},
+    /* 5^-23 */  {0xc16d9a0095928a27ULL, 0x75b7053c0f178294ULL},
+    /* 5^-22 */  {0xf1c90080baf72cb1ULL, 0x5324c68b12dd6339ULL},
+    /* 5^-21 */  {0x971da05074da7beeULL, 0xd3f6fc16ebca5e04ULL},
+    /* 5^-20 */  {0xbce5086492111aeaULL, 0x88f4bb1ca6bcf585ULL},
+    /* 5^-19 */  {0xec1e4a7db69561a5ULL, 0x2b31e9e3d06c32e6ULL},
+    /* 5^-18 */  {0x9392ee8e921d5d07ULL, 0x3aff322e62439fd0ULL},
+    /* 5^-17 */  {0xb877aa3236a4b449ULL, 0x09befeb9fad487c3ULL},
+    /* 5^-16 */  {0xe69594bec44de15bULL, 0x4c2ebe687989a9b4ULL},
+    /* 5^-15 */  {0x901d7cf73ab0acd9ULL, 0x0f9d37014bf60a11ULL},
+    /* 5^-14 */  {0xb424dc35095cd80fULL, 0x538484c19ef38c95ULL},
+    /* 5^-13 */  {0xe12e13424bb40e13ULL, 0x2865a5f206b06fbaULL},
+    /* 5^-12 */  {0x8cbccc096f5088cbULL, 0xf93f87b7442e45d4ULL},
+    /* 5^-11 */  {0xafebff0bcb24aafeULL, 0xf78f69a51539d749ULL},
+    /* 5^-10 */  {0xdbe6fecebdedd5beULL, 0xb573440e5a884d1cULL},
+    /* 5^-9 */   {0x89705f4136b4a597ULL, 0x31680a88f8953031ULL},
+    /* 5^-8 */   {0xabcc77118461cefcULL, 0xfdc20d2b36ba7c3eULL},
+    /* 5^-7 */   {0xd6bf94d5e57a42bcULL, 0x3d32907604691b4dULL},
+    /* 5^-6 */   {0x8637bd05af6c69b5ULL, 0xa63f9a49c2c1b110ULL},
+    /* 5^-5 */   {0xa7c5ac471b478423ULL, 0x0fcf80dc33721d54ULL},
+    /* 5^-4 */   {0xd1b71758e219652bULL, 0xd3c36113404ea4a9ULL},
+    /* 5^-3 */   {0x83126e978d4fdf3bULL, 0x645a1cac083126eaULL},
+    /* 5^-2 */   {0xa3d70a3d70a3d70aULL, 0x3d70a3d70a3d70a4ULL},
+    /* 5^-1 */   {0xccccccccccccccccULL, 0xcccccccccccccccdULL},
     /* 5^0 */    {0x8000000000000000ULL, 0x0000000000000000ULL},
     /* 5^1 */    {0xa000000000000000ULL, 0x0000000000000000ULL},
     /* 5^2 */    {0xc800000000000000ULL, 0x0000000000000000ULL},
@@ -789,9 +791,8 @@ static const uint64_t POWERS_OF_FIVE_128[][2] = {
  * Core Eisel-Lemire conversion routine.
  *
  * Takes a decimal mantissa and exponent, returns the IEEE 754 double.
- * Returns false if the algorithm can't determine the correct result
- * (ambiguous rounding case), in which case the caller should fall back
- * to a slower but always-correct method.
+ * Returns false if the exponent is outside the table, in which case the
+ * caller should fall back to a slower but always-correct method.
  */
 static bool
 eisel_lemire64(uint64_t mantissa, int exp10, bool negative, double *result)
@@ -817,22 +818,12 @@ eisel_lemire64(uint64_t mantissa, int exp10, bool negative, double *result)
     uint64_t pow5_lo = POWERS_OF_FIVE_128[table_idx][1];
 
     /* Compute mantissa * 5^exp10 using 128-bit multiplication */
-    uint64_t hi1, lo1, hi2, lo2;
-    mul128(mantissa, pow5_lo, &hi1, &lo1);
+    uint64_t hi1 = mul128_upper64(mantissa, pow5_lo);
+    uint64_t hi2, lo2;
     mul128(mantissa, pow5_hi, &hi2, &lo2);
 
     uint64_t sum = hi1 + lo2;
     uint64_t high = hi2 + (sum < hi1 ? 1 : 0);
-
-    /*
-     * Check for ambiguous rounding.
-     * If the lower bits are exactly at the midpoint, we can't determine
-     * the correct rounding without more precision.
-     */
-    if ((sum == 0) && ((high & 0x1FF) == 0x1FF) &&
-        (lo1 + mantissa < lo1)) {
-        return false;
-    }
 
     /* Compute the binary exponent */
     int exp2 = (int)(((152170 + 65536) * exp10) >> 16) + 1024 + 63 - lz;
@@ -843,35 +834,48 @@ eisel_lemire64(uint64_t mantissa, int exp10, bool negative, double *result)
         exp2--;
     }
 
-    /* Round to 53 bits */
-    uint64_t mantissa_out = high >> 11;
-    uint64_t round_bit = (high >> 10) & 1;
-    uint64_t sticky = (high & 0x3FF) | sum | lo1;
-
-    /* Round to nearest, ties to even */
-    if (round_bit && (sticky || (mantissa_out & 1))) {
-        mantissa_out++;
-        if (mantissa_out == (1ULL << 53)) {
-            mantissa_out = 1ULL << 52;
-            exp2++;
-        }
-    }
-
-    /* Check for overflow/underflow */
-    if (exp2 >= 2047) {
-        *result = negative ? -HUGE_VAL : HUGE_VAL;
-        return true;
-    }
+    uint64_t mantissa_out;
     if (exp2 <= 0) {
         /* Subnormal or zero */
         if (exp2 < -52) {
             *result = negative ? -0.0 : 0.0;
             return true;
         }
-        mantissa_out >>= (1 - exp2);
+        /*
+         * At most 19 digits are never exactly halfway between two subnormals,
+         * so the round bit alone decides. Rounding up to 2^52 sets the lowest
+         * exponent bit, which makes the result DBL_MIN.
+         */
+        mantissa_out = high >> (11 - exp2);
+        mantissa_out = (mantissa_out + 1) >> 1;
         exp2 = 0;
     } else {
-        /* Normal number: remove implicit bit */
+        /* Round to 53 bits */
+        mantissa_out = high >> 11;
+        uint64_t round_bit = (high >> 10) & 1;
+        /*
+         * The bits below sum are left out: for a tie with a negative exponent
+         * they hold only the error of the rounded-up table entry.
+         */
+        uint64_t sticky = (high & 0x3FF) | sum;
+
+        /*
+         * Round to nearest, ties to even. Branch-free because the parity that
+         * decides a tie is unpredictable.
+         */
+        mantissa_out += round_bit & ((sticky != 0) | mantissa_out);
+        if (mantissa_out == (1ULL << 53)) {
+            mantissa_out = 1ULL << 52;
+            exp2++;
+        }
+
+        /* Check for overflow */
+        if (exp2 >= 2047) {
+            *result = negative ? -HUGE_VAL : HUGE_VAL;
+            return true;
+        }
+
+        /* Remove implicit bit */
         mantissa_out &= ~(1ULL << 52);
     }
 

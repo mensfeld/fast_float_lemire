@@ -69,6 +69,86 @@ class TestFastFloatLemire < Minitest::Test
     end
   end
 
+  def test_parse_subnormal
+    %w[
+      5e-324 3e-324 2.4703282292062328e-324 -3e-324
+      7.4e-324 7.5e-324 2E-316 -2E-316 1.2345678901234567e-310
+    ].each do |string|
+      assert_bit_exact(string)
+    end
+  end
+
+  def test_parse_underflow_to_zero
+    %w[2.4703282292062327e-324 1e-324 1e-342].each do |string|
+      assert_equal '0.0', FastFloatLemire.parse(string).to_s
+      assert_equal '-0.0', FastFloatLemire.parse("-#{string}").to_s
+    end
+  end
+
+  def test_parse_smallest_normal_boundary
+    %w[
+      2.2250738585072011e-308 2.2250738585072012e-308 2.2250738585072014e-308
+      -2.2250738585072011e-308 -2.2250738585072012e-308
+    ].each do |string|
+      assert_bit_exact(string)
+    end
+  end
+
+  def test_parse_subnormal_random
+    random = Random.new(3_240)
+
+    5_000.times do
+      assert_bit_exact("#{random.rand((10**18)...(10**19))}e-#{random.rand(327..341)}")
+    end
+  end
+
+  def test_parse_exact_tie
+    %w[
+      6619989268846607.5 -6619989268846607.5 6_619_989_268_846_607.5
+      27097930181499686.0 9007199254740993 9007199254740993.0 1e23
+    ].each do |string|
+      assert_bit_exact(string)
+    end
+  end
+
+  # A tie is an odd 54-bit integer divided by a power of two. With up to 19
+  # digits and a negative decimal exponent, that needs an exponent from -4 to -1.
+  def test_parse_exact_tie_and_neighbours_for_each_negative_exponent
+    (1..4).each do |exponent|
+      [(2**53) + 1, (2**53) + 3, (2**53) + 12_345, (2**53) + 12_347].each do |odd|
+        tie = odd * (5**exponent)
+
+        [tie - 1, tie, tie + 1].each do |mantissa|
+          assert_bit_exact("#{mantissa}e-#{exponent}")
+          assert_bit_exact("-#{mantissa}e-#{exponent}")
+        end
+      end
+    end
+  end
+
+  # Above a tie by a tiny fraction of the last mantissa bit, so these round up.
+  def test_parse_barely_above_tie
+    %w[
+      20122117600209077e-37 98173791880674469e-5 61582885509304474e-13 3100155778123008e-38
+      1152921504606847105
+    ].each do |string|
+      assert_bit_exact(string)
+    end
+  end
+
+  def test_parse_exact_tie_rounding_up_to_power_of_two
+    assert_bit_exact('9007199254740991.5')
+    assert_bit_exact('-9007199254740991.5')
+  end
+
+  def test_parse_overflow_boundary
+    assert_equal Float::MAX, FastFloatLemire.parse('1.7976931348623158e308')
+    assert_equal(-Float::MAX, FastFloatLemire.parse('-1.7976931348623158e308'))
+    assert_equal Float::INFINITY, FastFloatLemire.parse('1.7976931348623159e308')
+    assert_equal Float::INFINITY, FastFloatLemire.parse('1.8e308')
+    assert_equal(-Float::INFINITY, FastFloatLemire.parse('-1.7976931348623159e308'))
+  end
+
   def test_parse_pi
     assert_bit_exact('3.141592653589793')
   end
@@ -112,6 +192,15 @@ class TestFastFloatLemire < Minitest::Test
 
   def test_parse_array_complex
     input = ['3.141592653589793', '2.718281828459045', '1.4142135623730951']
+    result = FastFloatLemire.parse_array(input)
+
+    input.each_with_index do |str, i|
+      assert_bit_exact(str, result[i])
+    end
+  end
+
+  def test_parse_array_subnormal_and_exact_tie
+    input = %w[3e-324 2.2250738585072012e-308 6619989268846607.5]
     result = FastFloatLemire.parse_array(input)
 
     input.each_with_index do |str, i|
