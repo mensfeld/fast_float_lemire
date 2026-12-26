@@ -16,6 +16,33 @@ class TestFastFloatLemire < Minitest::Test
     assert_equal 1.5, FastFloatLemire.parse('1.5')
   end
 
+  def test_parse_simple_decimal_bit_exact
+    %w[
+      7.56 4.69 1.14 1.118 8.806 10.274
+      -7.56 -1.118 -10.274 +7.56
+      0.0 -0.0 -0.000 0.001 007.56
+    ].each do |string|
+      assert_bit_exact(string)
+    end
+  end
+
+  def test_parse_simple_decimal_digit_limits
+    %w[999.999 -999.999 100.001 9999.999 999.9999 -1000.001 1.1185].each do |string|
+      assert_bit_exact(string)
+    end
+  end
+
+  def test_parse_simple_decimal_random
+    random = Random.new(7_560)
+
+    5_000.times do
+      integer = Array.new(random.rand(1..3)) { random.rand(10) }.join
+      fraction = Array.new(random.rand(1..3)) { random.rand(10) }.join
+
+      assert_bit_exact("#{integer}.#{fraction}")
+    end
+  end
+
   def test_parse_negative
     assert_equal(-3.14, FastFloatLemire.parse('-3.14'))
   end

@@ -1050,8 +1050,7 @@ static inline bool
 try_simple_decimal_fast_path(const char *p, double *result)
 {
     bool negative = false;
-    uint64_t int_part = 0;
-    uint64_t frac_part = 0;
+    uint64_t mantissa = 0;
     int frac_digits = 0;
 
     /* Handle optional sign */
@@ -1068,11 +1067,11 @@ try_simple_decimal_fast_path(const char *p, double *result)
     }
 
     /* Parse integer part (up to 3 digits) */
-    int_part = *p++ - '0';
+    mantissa = *p++ - '0';
     if (is_digit(*p)) {
-        int_part = int_part * 10 + (*p++ - '0');
+        mantissa = mantissa * 10 + (*p++ - '0');
         if (is_digit(*p)) {
-            int_part = int_part * 10 + (*p++ - '0');
+            mantissa = mantissa * 10 + (*p++ - '0');
             if (is_digit(*p)) {
                 return false;  /* Too many integer digits, use regular path */
             }
@@ -1091,14 +1090,14 @@ try_simple_decimal_fast_path(const char *p, double *result)
     }
 
     /* Parse fractional part (up to 3 digits for speed) */
-    frac_part = *p++ - '0';
+    mantissa = mantissa * 10 + (*p++ - '0');
     frac_digits = 1;
 
     if (is_digit(*p)) {
-        frac_part = frac_part * 10 + (*p++ - '0');
+        mantissa = mantissa * 10 + (*p++ - '0');
         frac_digits = 2;
         if (is_digit(*p)) {
-            frac_part = frac_part * 10 + (*p++ - '0');
+            mantissa = mantissa * 10 + (*p++ - '0');
             frac_digits = 3;
             if (is_digit(*p)) {
                 return false;  /* Too many fractional digits, use regular path */
@@ -1111,9 +1110,11 @@ try_simple_decimal_fast_path(const char *p, double *result)
         return false;
     }
 
-    /* Compute result using precomputed divisors */
-    static const double divisors[] = { 1.0, 10.0, 100.0, 1000.0 };
-    double val = (double)int_part + (double)frac_part / divisors[frac_digits];
+    /*
+     * At most 6 digits, so mantissa <= 999999 and the divisor <= 1000 are both
+     * exact doubles. The division is then the only operation that rounds.
+     */
+    double val = (double)mantissa / EXACT_POWERS_OF_10[frac_digits];
     *result = negative ? -val : val;
     return true;
 }
