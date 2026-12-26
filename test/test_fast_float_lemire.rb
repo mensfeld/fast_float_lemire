@@ -181,6 +181,102 @@ class TestFastFloatLemire < Minitest::Test
     assert_equal 1.5, FastFloatLemire.parse('+1.5')
   end
 
+  def test_parse_underscores_between_digits
+    %w[
+      1_000 -1_000.5 1_000.2_5 .5_5 1_000.e2 1e1_0 1e-1_0 1_0E+1_0
+      1_000.123456789012345678901 -1_000_000_000_000_000_000_000.5
+      12345678901234567890_1 12345678901234567890e1_0 1_2e-3_20
+      9_007_199_254_740_993.00000000001
+    ].each do |string|
+      assert_bit_exact(string)
+    end
+
+    assert_equal Float::INFINITY, FastFloatLemire.parse('1_0e400')
+  end
+
+  def test_parse_stops_at_invalid_underscore
+    %w[
+      1__000 1_.5 1._5 1_e5 1e_5 1e+_5 1e1__0 1.5__0 1_000__0.5 1_ 1_000_ 1_000_x 0_x10
+      _1 -_1 ._5 1_000._5 1_000_.5
+      12345678901234567890__5 12345678901234567890_.5 12345678901234567890._5
+      12345678901234567890_e5 12345678901234567890e_5 12345678901234567890e1__0
+      1_2345678901234567890__5
+    ].each do |string|
+      assert_equal string.to_f, FastFloatLemire.parse(string), string
+    end
+  end
+
+  def test_parse_hexadecimal
+    %w[0x1A -0x10 0x1.8p1 0x1_0 -0x1_0 0xf_f 0x1.8_0p1 0x1p1_0].each do |string|
+      assert_bit_exact(string)
+    end
+  end
+
+  def test_parse_hexadecimal_stops_at_invalid_underscore
+    %w[0x1__0 0x1_ 0x1_.8 0x1._8 0x1_p1 0x1p_1 0x1_g].each do |string|
+      assert_equal 1.0, FastFloatLemire.parse(string), string
+    end
+    assert_equal 0.0, FastFloatLemire.parse('0x_10')
+  end
+
+  def test_parse_longer_than_1000_bytes
+    assert_equal 1234.0, FastFloatLemire.parse("#{' ' * 999}1234")
+    assert_equal 15.0, FastFloatLemire.parse("#{'0' * 999}15")
+    assert_equal 1.5, FastFloatLemire.parse("#{'0' * 1000}1.5")
+    assert_equal 1.5e-10, FastFloatLemire.parse("0.#{'0' * 1000}15e991")
+    assert_equal 1.0, FastFloatLemire.parse("1.#{'0' * 2000}")
+    assert_equal 1.25, FastFloatLemire.parse("125#{'0' * 2000}e-2002")
+  end
+
+  def test_parse_longer_than_1000_bytes_with_underscores
+    assert_equal 1000.5, FastFloatLemire.parse("#{' ' * 5000}1_000.5")
+    assert_equal 12_345_678_901_234_567_890.0,
+                 FastFloatLemire.parse("#{'0' * 5000}1_2345678901234567890")
+    assert_equal 1.25, FastFloatLemire.parse("1_25#{'0' * 5000}e-5_002")
+  end
+
+  # Float() caps the exponent and returns a wrong value for the first two.
+  def test_parse_exponent_cancelled_out_by_digits
+    assert_equal 1.0, FastFloatLemire.parse("0.#{'0' * 100_000}1e100001")
+    assert_equal 1.0, FastFloatLemire.parse("1#{'0' * 100_000}e-100000")
+    assert_equal Float::INFINITY, FastFloatLemire.parse("0.#{'0' * 10_000}1e100001")
+  end
+
+  def test_parse_huge_exponent
+    # The first two become a small exponent when they wrap around 32 or 64 bits
+    [(2**32) + 1, (2**64) + 1, '9' * 50].each do |exponent|
+      assert_equal Float::INFINITY, FastFloatLemire.parse("1e#{exponent}")
+    end
+    assert_equal 0.0, FastFloatLemire.parse("1e-#{'9' * 50}")
+    assert_equal 0.0, FastFloatLemire.parse("0e#{'9' * 50}")
+  end
+
+  def test_parse_ignores_trailing_text
+    ['1.5x', '1.5 2', '1_000 USD', '1,5', '1.2.3', '1e', '1e+', '1_000e', '1_000ex',
+     '1_2345678901234567890ex', "12345678901234567890#{'x' * 2000}_"].each do |string|
+      assert_equal string.to_f, FastFloatLemire.parse(string), string
+    end
+  end
+
+  def test_parse_without_number
+    ['', ' ', '-', '.', 'e5', 'abc', '_'].each do |string|
+      assert_equal 0.0, FastFloatLemire.parse(string), string
+    end
+  end
+
+  def test_parse_special_values_ignore_trailing_text
+    assert_equal Float::INFINITY, FastFloatLemire.parse('info')
+    assert_equal(-Float::INFINITY, FastFloatLemire.parse('-INFx'))
+    assert FastFloatLemire.parse('nanx').nan?
+    assert FastFloatLemire.parse('-nan').nan?
+  end
+
+  def test_parse_array_underscores_and_long_input
+    input = ['1_000.123456789012345678901', '1__000', "#{' ' * 999}1234", '0x1_0']
+
+    assert_equal [1000.1234567890124, 1.0, 1234.0, 16.0], FastFloatLemire.parse_array(input)
+  end
+
   def test_parse_array
     result = FastFloatLemire.parse_array(['1.0', '2.0', '3.0'])
     assert_equal [1.0, 2.0, 3.0], result
@@ -219,6 +315,15 @@ class TestFastFloatLemire < Minitest::Test
   def test_type_error_on_non_string
     assert_raises(TypeError) { FastFloatLemire.parse(123) }
     assert_raises(TypeError) { FastFloatLemire.parse(nil) }
+  end
+
+  def test_argument_error_on_null_byte
+    assert_raises(ArgumentError) { FastFloatLemire.parse("1\0") }
+    assert_raises(ArgumentError) { FastFloatLemire.parse_array(["1_0\0"]) }
+  end
+
+  def test_type_error_on_non_string_array_element
+    assert_raises(TypeError) { FastFloatLemire.parse_array(['1_0', nil]) }
   end
 
   def test_type_error_on_non_array
