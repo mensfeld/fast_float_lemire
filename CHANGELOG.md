@@ -2,6 +2,7 @@
 
 ## 0.2.1 (Unreleased)
 - [Bugfix] Fix 1 ulp parsing errors for some numbers with decimal exponent -107 (e.g. 7.57E-105).
+- [Bugfix] Fix 1 ulp parsing errors for some decimals with up to 3 integer and 3 fractional digits (e.g. `7.56` returned `7.5600000000000005`).
 
 ## 0.2.0 (2025-12-19)
 - **[Feature]** Add ultra-fast path for small integers (0-999).
