@@ -363,7 +363,7 @@ static const uint64_t POWERS_OF_FIVE_128[][2] = {
     /* 5^-110 */ {0xc06481fb9bcf8d39ULL, 0xe45ec2862f71e1d6ULL},
     /* 5^-109 */ {0xf07da27a82c37088ULL, 0x5d767327bb4e5a4cULL},
     /* 5^-108 */ {0x964e858c91ba2655ULL, 0x3a6a07f8d510f86fULL},
-    /* 5^-107 */ {0xbbe226efb628afaaULL, 0x890489f70a55368bULL},
+    /* 5^-107 */ {0xbbe226efb628afeaULL, 0x890489f70a55368bULL},
     /* 5^-106 */ {0xeadab0aba3b2dbe5ULL, 0x2b45ac74ccea842eULL},
     /* 5^-105 */ {0x92c8ae6b464fc96fULL, 0x3b0b8bc90012929dULL},
     /* 5^-104 */ {0xb77ada0617e3bbcbULL, 0x09ce6ebb40173744ULL},

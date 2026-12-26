@@ -1,5 +1,8 @@
 # FastFloatLemire Changelog
 
+## 0.2.1 (Unreleased)
+- [Bugfix] Fix 1 ulp parsing errors for some numbers with decimal exponent -107 (e.g. 7.57E-105).
+
 ## 0.2.0 (2025-12-19)
 - **[Feature]** Add ultra-fast path for small integers (0-999).
 - **[Feature]** Add ultra-fast path for simple decimals (X.Y, X.YZ patterns).
