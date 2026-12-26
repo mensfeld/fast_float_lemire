@@ -28,16 +28,26 @@ class TestFastFloatLemire < Minitest::Test
     assert_equal 1e-10, FastFloatLemire.parse('1e-10')
   end
 
+  def test_parse_decimal_exponent_minus107
+    [
+      '7.57E-105',
+      '88.88487E-102',
+      '-3.8257689089928e-94',
+      '131e-107',
+      '978e-107',
+      '163579413e-107',
+      '518015565829058e-107'
+    ].each do |string|
+      assert_bit_exact(string)
+    end
+  end
+
   def test_parse_pi
-    pi_str = '3.141592653589793'
-    result = FastFloatLemire.parse(pi_str)
-    assert_in_delta Math::PI, result, 1e-15
+    assert_bit_exact('3.141592653589793')
   end
 
   def test_parse_e
-    e_str = '2.718281828459045'
-    result = FastFloatLemire.parse(e_str)
-    assert_in_delta Math::E, result, 1e-15
+    assert_bit_exact('2.718281828459045')
   end
 
   def test_parse_zero
@@ -77,9 +87,9 @@ class TestFastFloatLemire < Minitest::Test
     input = ['3.141592653589793', '2.718281828459045', '1.4142135623730951']
     result = FastFloatLemire.parse_array(input)
 
-    assert_in_delta Math::PI, result[0], 1e-15
-    assert_in_delta Math::E, result[1], 1e-15
-    assert_in_delta Math.sqrt(2), result[2], 1e-15
+    input.each_with_index do |str, i|
+      assert_bit_exact(str, result[i])
+    end
   end
 
   def test_roundtrip
@@ -97,5 +107,13 @@ class TestFastFloatLemire < Minitest::Test
 
   def test_type_error_on_non_array
     assert_raises(TypeError) { FastFloatLemire.parse_array('not an array') }
+  end
+
+  private
+
+  # == and eql? treat 0.0 and -0.0 as equal; pack('G') compares the bits.
+  def assert_bit_exact(string, actual = FastFloatLemire.parse(string))
+    assert_equal [Float(string)].pack('G'), [actual].pack('G'),
+                 "#{string} did not parse bit-exactly"
   end
 end
