@@ -183,7 +183,7 @@ class TestFastFloatLemire < Minitest::Test
 
   def test_parse_underscores_between_digits
     %w[
-      1_000 -1_000.5 1_000.2_5 .5_5 1_000.e2 1e1_0 1e-1_0 1_0E+1_0
+      1_000 -1_000.5 1_000.2_5 .5_5 1e1_0 1e-1_0 1_0E+1_0
       1_000.123456789012345678901 -1_000_000_000_000_000_000_000.5
       12345678901234567890_1 12345678901234567890e1_0 1_2e-3_20
       9_007_199_254_740_993.00000000001
@@ -191,6 +191,7 @@ class TestFastFloatLemire < Minitest::Test
       assert_bit_exact(string)
     end
 
+    assert_equal 100_000.0, FastFloatLemire.parse('1_000.e2')
     assert_equal Float::INFINITY, FastFloatLemire.parse('1_0e400')
   end
 
@@ -207,8 +208,11 @@ class TestFastFloatLemire < Minitest::Test
   end
 
   def test_parse_hexadecimal
-    %w[0x1A -0x10 0x1.8p1 0x1_0 -0x1_0 0xf_f 0x1.8_0p1 0x1p1_0].each do |string|
-      assert_bit_exact(string)
+    {
+      '0x1A' => 26.0, '-0x10' => -16.0, '0x1.8p1' => 3.0, '0x1_0' => 16.0, '-0x1_0' => -16.0,
+      '0xf_f' => 255.0, '0x1.8_0p1' => 3.0, '0x1p1_0' => 1024.0
+    }.each do |string, expected|
+      assert_equal expected, FastFloatLemire.parse(string), string
     end
   end
 
