@@ -859,13 +859,14 @@ eisel_lemire64(uint64_t mantissa, int exp10, bool negative, double *result)
          */
         uint64_t sticky = (high & 0x3FF) | sum;
 
-        /* Round to nearest, ties to even */
-        if (round_bit && (sticky || (mantissa_out & 1))) {
-            mantissa_out++;
-            if (mantissa_out == (1ULL << 53)) {
-                mantissa_out = 1ULL << 52;
-                exp2++;
-            }
+        /*
+         * Round to nearest, ties to even. Branch-free because the parity that
+         * decides a tie is unpredictable.
+         */
+        mantissa_out += round_bit & ((sticky != 0) | mantissa_out);
+        if (mantissa_out == (1ULL << 53)) {
+            mantissa_out = 1ULL << 52;
+            exp2++;
         }
 
         /* Check for overflow */
