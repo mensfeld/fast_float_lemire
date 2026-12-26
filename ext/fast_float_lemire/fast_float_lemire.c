@@ -925,7 +925,8 @@ skip_digit_separator(const char *p, bool hex)
 
 /*
  * Parse a decimal floating point number from a null-terminated string without
- * leading whitespace. Stops at the first character that cannot continue it.
+ * leading whitespace. Stops at the first character that cannot continue it, or
+ * at the 20th significant digit, where only too_many_digits is set.
  */
 static void
 parse_decimal(const char *p, uint64_t *mantissa, int64_t *exp10,
@@ -935,7 +936,7 @@ parse_decimal(const char *p, uint64_t *mantissa, int64_t *exp10,
     int64_t exp = 0;
     bool has_dot = false;
     bool has_digits = false;
-    int64_t digit_count = 0;
+    int digit_count = 0;
 
     *valid = false;
     *negative = false;
@@ -957,13 +958,12 @@ parse_decimal(const char *p, uint64_t *mantissa, int64_t *exp10,
             if (mant != 0 || c != '0') {
                 digit_count++;
             }
-            if (digit_count <= 19) {
-                mant = mant * 10 + (c - '0');
-                if (has_dot) exp--;
-            } else {
+            if (digit_count > 19) {
                 *too_many_digits = true;
-                if (!has_dot) exp++;
+                return;
             }
+            mant = mant * 10 + (c - '0');
+            if (has_dot) exp--;
             p = skip_digit_separator(p + 1, false);
         } else if (c == '.' && !has_dot) {
             has_dot = true;
@@ -1007,36 +1007,42 @@ parse_decimal(const char *p, uint64_t *mantissa, int64_t *exp10,
 }
 
 /*
- * Call glibc strtod, which stops at any underscore, on a copy of the string
- * without the underscores that Ruby allows.
+ * Call glibc strtod. It stops at any underscore: call it again then, on a copy
+ * of the number without the underscores that Ruby allows.
  */
 static double
 strtod_with_underscores(const char *p, bool hex)
 {
-    if (strchr(p, '_') == NULL) {
-        return strtod(p, NULL);
+    /* Text after the number can be long, so do not search it for underscores */
+    char *stop;
+    double value = strtod(p, &stop);
+    if (*stop != '_') {
+        return value;
     }
+
+    size_t length = strspn(p, hex ? "+-.0123456789abcdefABCDEFxXpP_" : "+-.0123456789eE_");
+    const char *end = p + length;
 
     /* No Ruby allocation: it can run the GC, which may move the parsed String */
     char stack_buffer[256];
-    size_t size = strlen(p) + 1;
+    size_t size = length + 1;
     char *buffer = size <= sizeof(stack_buffer) ? stack_buffer : malloc(size);
     if (buffer == NULL) {
         rb_memerror();
     }
 
     char *out = buffer;
-    while (*p != '\0') {
+    while (p < end) {
         *out++ = *p;
         p = is_digit_in_base(*p, hex) ? skip_digit_separator(p + 1, hex) : p + 1;
     }
     *out = '\0';
 
-    double result = strtod(buffer, NULL);
+    value = strtod(buffer, NULL);
     if (buffer != stack_buffer) {
         free(buffer);
     }
-    return result;
+    return value;
 }
 
 /*
@@ -1248,8 +1254,12 @@ parse_other_decimal(const char *p)
 
     parse_decimal(p, &mantissa, &exp10, &negative, &valid, &too_many_digits);
 
-    if (!valid || too_many_digits) {
+    if (too_many_digits) {
         return strtod_with_underscores(p, false);
+    }
+
+    if (!valid) {
+        return strtod(p, NULL);
     }
 
     /* Try exact power-of-10 fast path (avoids 128-bit math) */

@@ -187,6 +187,7 @@ class TestFastFloatLemire < Minitest::Test
       1_000.123456789012345678901 -1_000_000_000_000_000_000_000.5
       12345678901234567890_1 12345678901234567890e1_0 1_2e-3_20
       9_007_199_254_740_993.00000000001
+      12_345678901234567890e-1_0 12_345678901234567890E+1_0
     ].each do |string|
       assert_bit_exact(string)
     end
@@ -210,17 +211,23 @@ class TestFastFloatLemire < Minitest::Test
   def test_parse_hexadecimal
     {
       '0x1A' => 26.0, '-0x10' => -16.0, '0x1.8p1' => 3.0, '0x1_0' => 16.0, '-0x1_0' => -16.0,
-      '0xf_f' => 255.0, '0x1.8_0p1' => 3.0, '0x1p1_0' => 1024.0
+      '0xf_f' => 255.0, '0x1.8_0p1' => 3.0, '0x1p1_0' => 1024.0, '0X1_F.8P+1' => 63.0,
+      '0x1_0p-1' => 8.0, '0xab_cdef' => 11_259_375.0, '0xAB_CDEF' => 11_259_375.0
     }.each do |string, expected|
       assert_equal expected, FastFloatLemire.parse(string), string
     end
   end
 
   def test_parse_hexadecimal_stops_at_invalid_underscore
-    %w[0x1__0 0x1_ 0x1_.8 0x1._8 0x1_p1 0x1p_1 0x1_g].each do |string|
+    ['0x1__0', '0x1_', '0x1_.8', '0x1._8', '0x1_p1', '0x1p_1', '0x1_g', '0x1 0_1'].each do |string|
       assert_equal 1.0, FastFloatLemire.parse(string), string
     end
     assert_equal 0.0, FastFloatLemire.parse('0x_10')
+  end
+
+  def test_parse_twenty_digits
+    assert_bit_exact('99999999999999999999')
+    assert_bit_exact('9.9999999999999999999')
   end
 
   def test_parse_longer_than_1000_bytes
@@ -257,7 +264,9 @@ class TestFastFloatLemire < Minitest::Test
 
   def test_parse_ignores_trailing_text
     ['1.5x', '1.5 2', '1_000 USD', '1,5', '1.2.3', '1e', '1e+', '1_000e', '1_000ex',
-     '1_2345678901234567890ex', "12345678901234567890#{'x' * 2000}_"].each do |string|
+     '1_2345678901234567890ex', "12345678901234567890#{'x' * 2000}_",
+     "1_2345678901234567890 #{'x_1' * 2000}", '12345678901234567890 1_0',
+     "abc_#{'1_0' * 2000}"].each do |string|
       assert_equal string.to_f, FastFloatLemire.parse(string), string
     end
   end
