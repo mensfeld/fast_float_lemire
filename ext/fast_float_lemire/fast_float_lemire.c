@@ -1352,7 +1352,8 @@ static VALUE rb_mFastFloatLemire;
  * continue the number, and a string that does not start with a number gives
  * 0.0. An underscore is allowed only between two digits. Unlike String#to_f,
  * hexadecimal numbers and strings that start with "inf" or "nan" (in any case)
- * are parsed too.
+ * are parsed too, and so is an exponent directly after the decimal point
+ * ("1.e2"), which String#to_f ignores before Ruby 3.4.
  *
  * @param str [String] The string to parse, in an ASCII-compatible encoding
  * @return [Float] The parsed floating-point number

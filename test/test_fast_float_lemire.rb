@@ -181,6 +181,12 @@ class TestFastFloatLemire < Minitest::Test
     assert_equal 1.5, FastFloatLemire.parse('+1.5')
   end
 
+  # Float() and String#to_f accept this form only since Ruby 3.4.
+  def test_parse_exponent_after_decimal_point
+    assert_equal 100.0, FastFloatLemire.parse('1.e2')
+    assert_equal 100_000.0, FastFloatLemire.parse('1_000.e2')
+  end
+
   def test_parse_underscores_between_digits
     %w[
       1_000 -1_000.5 1_000.2_5 .5_5 1e1_0 1e-1_0 1_0E+1_0
@@ -192,7 +198,6 @@ class TestFastFloatLemire < Minitest::Test
       assert_bit_exact(string)
     end
 
-    assert_equal 100_000.0, FastFloatLemire.parse('1_000.e2')
     assert_equal Float::INFINITY, FastFloatLemire.parse('1_0e400')
   end
 

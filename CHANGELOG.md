@@ -8,7 +8,7 @@
 - [Bugfix] Fix wrong results for numbers with underscores that have more than 19 digits, a very large or very small exponent, an incomplete exponent or hexadecimal digits (e.g. `1_000.123456789012345678901`, `1_000e` and `0x1_0` returned `1.0`).
 - [Bugfix] Accept underscores between the digits of an exponent (e.g. `1e1_0` returned `10.0`).
 - [Bugfix] Stop at an underscore that is not between two digits, like `String#to_f` (e.g. `1__000` returned `1000.0` instead of `1.0`, `1_.5` and `1._5` returned `1.5`, `1_e5` returned `100000.0`).
-- [Bugfix] Parse input longer than 1000 bytes in full instead of ignoring the rest (e.g. 999 spaces or zeros followed by `15` returned `1.0`).
+- [Bugfix] Parse input longer than 1000 bytes in full instead of ignoring the rest (e.g. 999 spaces or zeros followed by `1234` returned `1.0`).
 
 ## 0.2.0 (2025-12-19)
 - **[Feature]** Add ultra-fast path for small integers (0-999).

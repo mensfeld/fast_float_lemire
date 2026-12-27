@@ -9,10 +9,11 @@ require_relative 'fast_float_lemire/fast_float_lemire'
 # significantly faster for numbers with many significant digits (like Pi),
 # but slightly slower for simple numbers (like "1.5").
 #
-# Parsing is lenient like String#to_f: it stops at the first invalid character,
-# and a string that does not start with a number gives 0.0. Unlike String#to_f,
-# it also accepts "inf", "nan" and hexadecimal numbers. A value that is not a
-# String raises TypeError and a null byte raises ArgumentError.
+# Parsing is lenient like String#to_f: it stops at the first invalid character, and a string that
+# does not start with a number gives 0.0. Unlike String#to_f, it also accepts "inf", "nan" and
+# hexadecimal numbers, and an exponent directly after the decimal point ("1.e2"), which String#to_f
+# ignores before Ruby 3.4. A value that is not a String raises TypeError and a null byte raises
+# ArgumentError.
 #
 # @see https://arxiv.org/abs/2101.11408 Eisel-Lemire paper
 #
