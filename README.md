@@ -52,6 +52,22 @@ FastFloatLemire.parse("1e10")               #=> 10000000000.0
 FastFloatLemire.parse_array(["1.0", "2.0", "3.14"])  #=> [1.0, 2.0, 3.14]
 ```
 
+### Parsing rules
+
+`parse` and `parse_array` are lenient like `String#to_f`:
+
+- Leading whitespace is skipped, and parsing stops at the first character that cannot continue the number: `"1.5x"` gives `1.5`.
+- A string that does not start with a number gives `0.0`: `""`, `"abc"`.
+- An underscore is allowed only between two digits: `"1_000"` gives `1000.0`, `"1__000"` gives `1.0`.
+
+The main differences from `String#to_f`:
+
+- Strings that start with `inf` or `nan` in any case, with an optional sign, give `Infinity`, `-Infinity` or `NaN`. Text after them is ignored too: `"info"` gives `Infinity`.
+- Hexadecimal numbers are parsed: `"0x1A"` gives `26.0`, `"0x1.8p1"` gives `3.0`.
+- An exponent can follow a decimal point directly: `"1.e2"` gives `100.0`. `String#to_f` does the same since Ruby 3.4, but gives `1.0` on Ruby 3.2 and 3.3.
+
+A value that is not a `String` raises `TypeError`, and a string with a null byte raises `ArgumentError`. Strings must be in an ASCII-compatible encoding such as UTF-8, not UTF-16 or UTF-32.
+
 ## Benchmarks
 
 Run benchmarks with:

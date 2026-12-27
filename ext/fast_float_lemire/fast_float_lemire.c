@@ -795,7 +795,7 @@ static const uint64_t POWERS_OF_FIVE_128[][2] = {
  * caller should fall back to a slower but always-correct method.
  */
 static bool
-eisel_lemire64(uint64_t mantissa, int exp10, bool negative, double *result)
+eisel_lemire64(uint64_t mantissa, int64_t exp10, bool negative, double *result)
 {
     /* Handle zero */
     if (mantissa == 0) {
@@ -813,7 +813,7 @@ eisel_lemire64(uint64_t mantissa, int exp10, bool negative, double *result)
     mantissa <<= lz;
 
     /* Get the power of 5 from the lookup table */
-    int table_idx = exp10 - FASTFLOAT_SMALLEST_POWER;
+    int table_idx = (int)exp10 - FASTFLOAT_SMALLEST_POWER;
     uint64_t pow5_hi = POWERS_OF_FIVE_128[table_idx][0];
     uint64_t pow5_lo = POWERS_OF_FIVE_128[table_idx][1];
 
@@ -907,16 +907,33 @@ is_space(char c)
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
 }
 
+static inline bool
+is_digit_in_base(char c, bool hex)
+{
+    return hex ? ISXDIGIT((unsigned char)c) : is_digit(c);
+}
+
 /*
- * Parse a decimal floating point number from string.
+ * Skip the underscore that Ruby allows between two digits of a number.
+ * The character before p must be a digit.
  */
-static const char *
-parse_decimal(const char *p, const char *end, uint64_t *mantissa, int *exp10,
+static inline const char *
+skip_digit_separator(const char *p, bool hex)
+{
+    return RB_UNLIKELY(*p == '_') && is_digit_in_base(p[1], hex) ? p + 1 : p;
+}
+
+/*
+ * Parse a decimal floating point number from a null-terminated string without
+ * leading whitespace. Stops at the first character that cannot continue it, or
+ * at the 20th significant digit, where only too_many_digits is set.
+ */
+static void
+parse_decimal(const char *p, uint64_t *mantissa, int64_t *exp10,
               bool *negative, bool *valid, bool *too_many_digits)
 {
     uint64_t mant = 0;
-    int exp = 0;
-    int digits_after_dot = 0;
+    int64_t exp = 0;
     bool has_dot = false;
     bool has_digits = false;
     int digit_count = 0;
@@ -925,38 +942,31 @@ parse_decimal(const char *p, const char *end, uint64_t *mantissa, int *exp10,
     *negative = false;
     *too_many_digits = false;
 
-    /* Skip leading whitespace */
-    while (p < end && is_space(*p)) p++;
-
     /* Parse sign */
-    if (p < end && *p == '-') {
+    if (*p == '-') {
         *negative = true;
         p++;
-    } else if (p < end && *p == '+') {
+    } else if (*p == '+') {
         p++;
     }
 
     /* Parse digits and decimal point */
-    while (p < end) {
+    for (;;) {
         char c = *p;
         if (is_digit(c)) {
             has_digits = true;
             if (mant != 0 || c != '0') {
                 digit_count++;
             }
-            if (digit_count <= 19) {
-                mant = mant * 10 + (c - '0');
-                if (has_dot) digits_after_dot++;
-            } else {
+            if (digit_count > 19) {
                 *too_many_digits = true;
-                if (!has_dot) exp++;
+                return;
             }
-            p++;
+            mant = mant * 10 + (c - '0');
+            if (has_dot) exp--;
+            p = skip_digit_separator(p + 1, false);
         } else if (c == '.' && !has_dot) {
             has_dot = true;
-            p++;
-        } else if (c == '_' && has_digits) {
-            /* Ruby allows underscores in numbers */
             p++;
         } else {
             break;
@@ -964,35 +974,28 @@ parse_decimal(const char *p, const char *end, uint64_t *mantissa, int *exp10,
     }
 
     if (!has_digits) {
-        return p;
+        return;
     }
 
-    exp -= digits_after_dot;
-
     /* Parse exponent */
-    if (p < end && (*p == 'e' || *p == 'E')) {
+    if (*p == 'e' || *p == 'E') {
         p++;
         bool exp_negative = false;
-        int exp_value = 0;
+        int64_t exp_value = 0;
 
-        if (p < end && *p == '-') {
+        if (*p == '-') {
             exp_negative = true;
             p++;
-        } else if (p < end && *p == '+') {
+        } else if (*p == '+') {
             p++;
         }
 
-        bool has_exp_digits = false;
-        while (p < end && is_digit(*p)) {
-            has_exp_digits = true;
-            if (exp_value < 10000) {
+        while (is_digit(*p)) {
+            /* Capped above any digit count, which the exponent can cancel out */
+            if (exp_value < 100000000000000000LL) {
                 exp_value = exp_value * 10 + (*p - '0');
             }
-            p++;
-        }
-
-        if (!has_exp_digits) {
-            return p;
+            p = skip_digit_separator(p + 1, false);
         }
 
         exp += exp_negative ? -exp_value : exp_value;
@@ -1001,7 +1004,45 @@ parse_decimal(const char *p, const char *end, uint64_t *mantissa, int *exp10,
     *mantissa = mant;
     *exp10 = exp;
     *valid = true;
-    return p;
+}
+
+/*
+ * Call glibc strtod. It stops at any underscore: if Ruby allows that one, call
+ * it again on a copy of the number without such underscores.
+ */
+static double
+strtod_with_underscores(const char *p, bool hex)
+{
+    /* Text after the number can be long, so do not search it for underscores */
+    char *stop;
+    double value = strtod(p, &stop);
+    if (!is_digit_in_base(stop[-1], hex) || skip_digit_separator(stop, hex) == stop) {
+        return value;
+    }
+
+    size_t length = strspn(p, hex ? "+-.0123456789abcdefABCDEFxXpP_" : "+-.0123456789eE_");
+    const char *end = p + length;
+
+    /* No Ruby allocation: it can run the GC, which may move the parsed String */
+    char stack_buffer[256];
+    size_t size = length + 1;
+    char *buffer = size <= sizeof(stack_buffer) ? stack_buffer : malloc(size);
+    if (buffer == NULL) {
+        rb_memerror();
+    }
+
+    char *out = buffer;
+    while (p < end) {
+        *out++ = *p;
+        p = is_digit_in_base(*p, hex) ? skip_digit_separator(p + 1, hex) : p + 1;
+    }
+    *out = '\0';
+
+    value = strtod(buffer, NULL);
+    if (buffer != stack_buffer) {
+        free(buffer);
+    }
+    return value;
 }
 
 /*
@@ -1132,7 +1173,7 @@ try_simple_decimal_fast_path(const char *p, double *result)
  * 23 powers of 10, the value is exactly representable as an f64."
  */
 static inline bool
-try_exact_pow10_fast_path(uint64_t mantissa, int exp10, bool negative, double *result)
+try_exact_pow10_fast_path(uint64_t mantissa, int64_t exp10, bool negative, double *result)
 {
     /* Zero is always exact */
     if (mantissa == 0) {
@@ -1196,8 +1237,48 @@ try_exact_pow10_fast_path(uint64_t mantissa, int exp10, bool negative, double *r
 }
 
 /*
+ * Parse a decimal number that the ultra-fast paths do not handle. Kept out of
+ * line, because inlining it makes those paths slower.
+ */
+NOINLINE(static double parse_other_decimal(const char *p));
+
+static double
+parse_other_decimal(const char *p)
+{
+    uint64_t mantissa;
+    int64_t exp10;
+    bool negative;
+    bool valid;
+    bool too_many_digits;
+    double result;
+
+    parse_decimal(p, &mantissa, &exp10, &negative, &valid, &too_many_digits);
+
+    if (too_many_digits) {
+        return strtod_with_underscores(p, false);
+    }
+
+    if (!valid) {
+        return strtod(p, NULL);
+    }
+
+    /* Try exact power-of-10 fast path (avoids 128-bit math) */
+    if (try_exact_pow10_fast_path(mantissa, exp10, negative, &result)) {
+        return result;
+    }
+
+    /* Try Eisel-Lemire for complex cases */
+    if (eisel_lemire64(mantissa, exp10, negative, &result)) {
+        return result;
+    }
+
+    /* Fall back to strtod */
+    return strtod_with_underscores(p, false);
+}
+
+/*
  * Main parsing function using Eisel-Lemire algorithm.
- * Falls back to Ruby's strtod for edge cases.
+ * Falls back to glibc strtod for edge cases.
  *
  * Optimizations over basic implementation:
  * 1. Ultra-fast path for small integers (no strlen, minimal parsing)
@@ -1209,11 +1290,6 @@ static double
 fast_float_parse(const char *str)
 {
     const char *p = str;
-    uint64_t mantissa;
-    int exp10;
-    bool negative;
-    bool valid;
-    bool too_many_digits;
     double result;
 
     /* Skip leading whitespace */
@@ -1256,29 +1332,11 @@ fast_float_parse(const char *str)
         const char *hp = p;
         if (*hp == '+' || *hp == '-') hp++;
         if (hp[0] == '0' && (hp[1] == 'x' || hp[1] == 'X')) {
-            return strtod(str, NULL);
+            return strtod_with_underscores(p, true);
         }
     }
 
-    /* Parse decimal - pass large end pointer to avoid strlen */
-    parse_decimal(str, str + 1000, &mantissa, &exp10, &negative, &valid, &too_many_digits);
-
-    if (!valid || too_many_digits) {
-        return strtod(str, NULL);
-    }
-
-    /* Try exact power-of-10 fast path (avoids 128-bit math) */
-    if (try_exact_pow10_fast_path(mantissa, exp10, negative, &result)) {
-        return result;
-    }
-
-    /* Try Eisel-Lemire for complex cases */
-    if (eisel_lemire64(mantissa, exp10, negative, &result)) {
-        return result;
-    }
-
-    /* Fall back to strtod */
-    return strtod(str, NULL);
+    return parse_other_decimal(p);
 }
 
 /* ============================================================================
@@ -1290,12 +1348,23 @@ static VALUE rb_mFastFloatLemire;
 /*
  * Parse a string to a Float using the Eisel-Lemire algorithm.
  *
- * @param str [String] The string to parse
+ * Lenient like String#to_f: parsing stops at the first character that cannot
+ * continue the number, and a string that does not start with a number gives
+ * 0.0. An underscore is allowed only between two digits. Unlike String#to_f,
+ * hexadecimal numbers and strings that start with "inf" or "nan" (in any case)
+ * are parsed too, and so is an exponent directly after the decimal point
+ * ("1.e2"), which String#to_f ignores before Ruby 3.4.
+ *
+ * @param str [String] The string to parse, in an ASCII-compatible encoding
  * @return [Float] The parsed floating-point number
+ * @raise [TypeError] If str is not a String
+ * @raise [ArgumentError] If str contains a null byte
  *
  * @example
  *   FastFloatLemire.parse("3.141592653589793")  #=> 3.141592653589793
  *   FastFloatLemire.parse("1.5e10")             #=> 15000000000.0
+ *   FastFloatLemire.parse("1_000.5 USD")        #=> 1000.5
+ *   FastFloatLemire.parse("abc")                #=> 0.0
  */
 static VALUE
 rb_fast_float_parse(VALUE self, VALUE str)
@@ -1309,9 +1378,12 @@ rb_fast_float_parse(VALUE self, VALUE str)
 /*
  * Parse an array of strings to Floats.
  * More efficient than calling parse() repeatedly due to reduced method call overhead.
+ * Each string is parsed by the same rules as in parse().
  *
  * @param array [Array<String>] The strings to parse
  * @return [Array<Float>] The parsed floating-point numbers
+ * @raise [TypeError] If array is not an Array or an element is not a String
+ * @raise [ArgumentError] If an element contains a null byte
  */
 static VALUE
 rb_fast_float_parse_array(VALUE self, VALUE array)
